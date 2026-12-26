@@ -132,3 +132,7 @@
 "Switch Back to Auto" = "恢复自动定位";
 "Could not find that city. Try adding the province, e.g. Inner Mongolia Chifeng." = "没找到这个城市，试试加上省份，如「内蒙古赤峰」。";
 "Broadband public-IP geolocation only reaches province-level accuracy for many Chinese ISPs and can point to another province. Setting your city manually gives exact arc origins." = "国内宽带公网 IP 的定位通常只能精确到省，甚至指到邻省；手动填写城市后，弧线会从你设定的城市准确发出。";
+"Origin Source" = "位置来源";
+"Direct broadband IP (bypass proxy)" = "直连宽带 IP（绕过系统代理）";
+"Follow proxy exit (system proxy)" = "跟随网络出口（走系统代理）";
+"A TUN/VPN virtual interface is currently your default route. Direct mode cannot bypass it and may still show the proxy exit location. Use 'Follow network exit' or set a city below." = "检测到当前默认路由走的是 TUN/VPN 虚拟网卡。直连模式无法绕过它，拿到的可能仍是代理出口位置；建议选「跟随网络出口」，或在下方手动设城市。";

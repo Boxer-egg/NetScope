@@ -132,3 +132,7 @@
 "Switch Back to Auto" = "Zurück auf Automatik";
 "Could not find that city. Try adding the province, e.g. Inner Mongolia Chifeng." = "Stadt nicht gefunden. Versuchen Sie es mit Provinz, z. B. Innere Mongolei Chifeng.";
 "Broadband public-IP geolocation only reaches province-level accuracy for many Chinese ISPs and can point to another province. Setting your city manually gives exact arc origins." = "Die GeoIP-Ortung chinesischer Breitband-IPs ist oft nur provinzgrob und zeigt manchmal auf eine Nachbarprovinz. Eine manuelle Stadtvorgabe macht den Bogenstart exakt.";
+"Origin Source" = "Herkunft des Standorts";
+"Direct broadband IP (bypass proxy)" = "Direkte Breitband-IP (Proxy umgehen)";
+"Follow proxy exit (system proxy)" = "Netzwerk-Ausgang folgen (System-Proxy)";
+"A TUN/VPN virtual interface is currently your default route. Direct mode cannot bypass it and may still show the proxy exit location. Use 'Follow network exit' or set a city below." = "Die Standardroute führt derzeit über ein TUN/VPN-Interface. Der Direktmodus kann es nicht umgehen und zeigt eventuell den Proxy-Ausgang. Nutzen Sie 'Netzwerk-Ausgang folgen' oder setzen Sie unten eine Stadt.";

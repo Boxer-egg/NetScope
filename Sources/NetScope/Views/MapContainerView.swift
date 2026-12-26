@@ -51,7 +51,8 @@ struct MapContainerView: View {
                 mapProxy: mapProxy,
                 onSelectProcess: { connectionStore.selectProcess($0) },
                 overrideSignature: settings.originOverrideSignature,
-                overrideCoordinate: settings.originOverrideCoordinate
+                overrideCoordinate: settings.originOverrideCoordinate,
+                originSourceMode: settings.originSourceMode
             )
             .edgesIgnoringSafeArea(.all)
 
@@ -176,6 +177,7 @@ struct MapViewRepresentable: NSViewRepresentable {
     let onSelectProcess: (String) -> Void
     let overrideSignature: String
     let overrideCoordinate: CLLocationCoordinate2D?
+    let originSourceMode: String
 
     func makeNSView(context: Context) -> MKMapView {
         let mv = MKMapView()
@@ -196,7 +198,8 @@ struct MapViewRepresentable: NSViewRepresentable {
             processColor: processColor,
             onSelectProcess: onSelectProcess,
             overrideSignature: overrideSignature,
-            overrideCoordinate: overrideCoordinate
+            overrideCoordinate: overrideCoordinate,
+            originSourceMode: originSourceMode
         )
     }
 
@@ -216,6 +219,7 @@ struct MapViewRepresentable: NSViewRepresentable {
         private var didInit = false
         private weak var mapViewRef: MKMapView?
         private var userInteracted = false
+        private var lastLookupMode = ""
         private var onSelectProcess: ((String) -> Void)?
 
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
@@ -225,17 +229,23 @@ struct MapViewRepresentable: NSViewRepresentable {
         func update(mapView: MKMapView, connections: [Connection], selectedProcess: String?,
                     allConnections: [Connection], processColor: (String) -> String,
                     onSelectProcess: @escaping (String) -> Void,
-                    overrideSignature: String, overrideCoordinate: CLLocationCoordinate2D?) {
+                    overrideSignature: String, overrideCoordinate: CLLocationCoordinate2D?,
+                    originSourceMode: String) {
             self.onSelectProcess = onSelectProcess
 
             if !didInit {
                 didInit = true
                 mapViewRef = mapView
+                lastLookupMode = originSourceMode
                 // Neutral initial region (East Asia overview), NOT a hardcoded Beijing origin
                 let region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 28, longitude: 110),
                                                 span: MKCoordinateSpan(latitudeDelta: 40, longitudeDelta: 50))
                 mapView.setRegion(region, animated: false)
-                resolveOwnLocation()
+                resolveOwnLocation(mode: originSourceMode)
+            } else if lastLookupMode != originSourceMode {
+                lastLookupMode = originSourceMode
+                userInteracted = false
+                resolveOwnLocation(mode: originSourceMode)
             }
 
             // Resolve which origin should apply now (manual override beats auto)
@@ -417,13 +427,13 @@ struct MapViewRepresentable: NSViewRepresentable {
             currentOverlays = [:]
         }
 
-        private func resolveOwnLocation() {
+        private func resolveOwnLocation(mode: String) {
             Task { [weak self] in
-                guard let geo = await GeoDatabase.shared.lookupOwnLocation() else { return }
+                guard let geo = await GeoDatabase.shared.lookupOwnLocation(mode: mode) else { return }
                 await MainActor.run {
                     guard let self = self else { return }
                     self.autoCoordinate = geo.coordinate
-                    self.autoToken = "auto|\(geo.coordinate.latitude)|\(geo.coordinate.longitude)"
+                    self.autoToken = "auto|\(mode)|\(geo.coordinate.latitude)|\(geo.coordinate.longitude)"
                 }
             }
         }

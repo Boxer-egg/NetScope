@@ -6,5 +6,6 @@
 *.xcodeproj
 xcuserdata/
 DerivedData/
+docs/
 .DS_Store
 .worktrees/

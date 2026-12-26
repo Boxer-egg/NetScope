@@ -174,10 +174,13 @@ actor GeoDatabase {
         failedIPs.insert(ip)
     }
 
-    /// Own location via real broadband public IP (direct connection bypassing
-    /// system proxy so a VPN/proxy exit in another city is not mistaken for us).
-    /// Coordinates come from the local mmdb first, supplemented by online ip-api.
-    func lookupOwnLocation() async -> GeoInfo? {
+    /// Own location. mode "direct" queries real broadband IP bypassing the system
+    /// proxy; mode "systemProxy" follows the proxy exit / TUN route via system proxy.
+    func lookupOwnLocation(mode: String = "direct") async -> GeoInfo? {
+        if mode == "systemProxy" {
+            if let geo = await lookupOnline(ip: "") { return geo }
+        }
+
         let ip = await Self.fetchDirectPublicIP()
         if let ip = ip {
             var best: GeoInfo? = await lookup(ip: ip)

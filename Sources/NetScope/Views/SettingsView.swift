@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreLocation
+import SystemConfiguration
 
 struct SettingsView: View {
     @ObservedObject private var settings = SettingsStore.shared
@@ -33,6 +34,18 @@ struct SettingsView: View {
             }
 
             Section(header: Text(String(localized: "Origin Location", bundle: .module))) {
+                Picker(String(localized: "Origin Source", bundle: .module), selection: $settings.originSourceMode) {
+                    Text(String(localized: "Direct broadband IP (bypass proxy)", bundle: .module)).tag("direct")
+                    Text(String(localized: "Follow proxy exit (system proxy)", bundle: .module)).tag("systemProxy")
+                }
+                .pickerStyle(.radioGroup)
+
+                if settings.originSourceMode == "direct" && isVirtualRouteActive {
+                    Text(String(localized: "A TUN/VPN virtual interface is currently your default route. Direct mode cannot bypass it and may still show the proxy exit location. Use 'Follow network exit' or set a city below.", bundle: .module))
+                        .font(.system(size: 11))
+                        .foregroundColor(.orange)
+                }
+
                 if !settings.originOverrideName.isEmpty {
                     Text(String(format: String(localized: "Set manually: %@", bundle: .module), settings.originOverrideName))
                         .font(.system(size: 12, weight: .medium))
@@ -95,6 +108,15 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 440, height: 460)
+    }
+
+    private var isVirtualRouteActive: Bool {
+        guard let store = SCDynamicStoreCreate(nil, "NetScope" as CFString, nil, nil),
+              let global = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any],
+              let iface = global["PrimaryInterface"] as? String else {
+            return false
+        }
+        return iface.hasPrefix("utun") || iface.hasPrefix("ipsec") || iface.hasPrefix("ppp")
     }
 
     private func applyCityOrigin() {

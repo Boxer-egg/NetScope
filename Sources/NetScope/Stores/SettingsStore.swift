@@ -13,6 +13,7 @@ class SettingsStore: ObservableObject {
     static let originOverrideNameKey = "originOverrideName"
     static let originOverrideLatKey = "originOverrideLat"
     static let originOverrideLonKey = "originOverrideLon"
+    static let originSourceModeKey = "originSourceMode"
 
     @Published var refreshInterval: TimeInterval {
         didSet { UserDefaults.standard.set(refreshInterval, forKey: Self.refreshIntervalKey) }
@@ -36,6 +37,11 @@ class SettingsStore: ObservableObject {
     @Published private(set) var originOverrideName: String = ""
     @Published private(set) var originOverrideCoordinate: CLLocationCoordinate2D?
 
+    /// "direct" = bypass system proxy to get real broadband IP; "systemProxy" = follow proxy exit
+    @Published var originSourceMode: String {
+        didSet { UserDefaults.standard.set(originSourceMode, forKey: Self.originSourceModeKey) }
+    }
+
     var originOverrideSignature: String {
         guard let coord = originOverrideCoordinate, !originOverrideName.isEmpty else { return "" }
         return "\(originOverrideName)|\(coord.latitude)|\(coord.longitude)"
@@ -48,6 +54,7 @@ class SettingsStore: ObservableObject {
         self.allowOnlineGeoIP = defaults.object(forKey: Self.allowOnlineGeoIPKey) as? Bool ?? true
         self.hasSkippedSetup = defaults.bool(forKey: Self.hasSkippedSetupKey)
         self.hideSystemProcesses = defaults.bool(forKey: Self.hideSystemProcessesKey)
+        self.originSourceMode = defaults.string(forKey: Self.originSourceModeKey) ?? "direct"
 
         let savedName = defaults.string(forKey: Self.originOverrideNameKey) ?? ""
         let savedLat = defaults.double(forKey: Self.originOverrideLatKey)
