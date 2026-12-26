@@ -235,7 +235,7 @@ struct MapViewRepresentable: NSViewRepresentable {
             var cityProcessCounts: [String: [String: Int]] = [:]
 
             for conn in connsToShow {
-                guard let geo = conn.geoInfo, conn.remoteIP != "*" else { continue }
+                guard conn.isActiveRemoteConnection, let geo = conn.geoInfo, conn.remoteIP != "*" else { continue }
                 let cityKey = Self.cityKey(for: geo)
                 let arcKey = conn.processName + "|" + cityKey
                 if arcSeeds[arcKey] == nil { arcSeeds[arcKey] = conn }

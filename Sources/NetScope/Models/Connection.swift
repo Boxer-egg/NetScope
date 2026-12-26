@@ -4,7 +4,7 @@ import AppKit
 struct Connection: Identifiable, Equatable, Hashable {
     let id: String
     let pid: Int
-    let processName: String
+    var processName: String
     let localPort: Int
     let remoteIP: String
     let remotePort: Int
@@ -42,5 +42,25 @@ struct Connection: Identifiable, Equatable, Hashable {
         if kb < 0.1 { return "0 B/s" }
         else if kb < 1024.0 { return String(format: "%.1f KB/s", kb) }
         else { return String(format: "%.1f MB/s", kb / 1024.0) }
+    }
+}
+
+extension Connection {
+    /// True for local TCP Listen sockets.
+    var isOpenPortSocket: Bool {
+        state.lowercased() == "listen"
+    }
+
+    /// True for a socket actively communicating with a remote endpoint:
+    /// TCP in Established state, or UDP with a remote address.
+    var isActiveRemoteConnection: Bool {
+        if isOpenPortSocket { return false }
+        if proto.uppercased() == "UDP" { return true }
+        return state.lowercased() == "established"
+    }
+
+    /// Local/loopback destination that never has a world-map position.
+    var isLocalNetworkDestination: Bool {
+        isPrivateIP(remoteIP)
     }
 }

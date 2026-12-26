@@ -228,18 +228,31 @@ class NetworkStatisticsSource: ConnectionSource {
         let localAddrData = props["localAddress"] as? Data
         let remoteAddrData = props["remoteAddress"] as? Data
 
-        let (_, localPort) = parseSockaddr(localAddrData)
-        let (remoteIP, remotePort) = parseSockaddr(remoteAddrData)
+        let localPort = parseSockaddr(localAddrData).1
+        let (parsedRemoteIP, remotePort) = parseSockaddr(remoteAddrData)
+        let isTCP = provider.uppercased() == "TCP"
+        let state = props["TCPState"] as? String
+            ?? props["state"] as? String
+            ?? (isTCP && remotePort == 0 ? "Listen" : "Unknown")
 
-        guard !remoteIP.isEmpty, remotePort > 0 else { return nil }
-
-        if remoteIP.hasPrefix("127.") || remoteIP == "::1" {
+        if localPort == 0 {
             return nil
         }
 
-        let state = props["TCPState"] as? String
-            ?? props["state"] as? String
-            ?? "Unknown"
+        // TCP Listen sockets have no remote endpoint; keep them for Open Ports
+        if isTCP {
+            if state.lowercased() != "listen" {
+                if parsedRemoteIP.isEmpty || remotePort == 0 { return nil }
+            }
+        } else if parsedRemoteIP.isEmpty || remotePort == 0 {
+            return nil
+        }
+
+        let remoteIP = parsedRemoteIP.isEmpty ? "*" : parsedRemoteIP
+
+        if remoteIP.hasPrefix("127.") || remoteIP == "::1", remotePort > 0 {
+            return nil
+        }
 
         let rxBytes = props["rxBytes"] as? Int64 ?? 0
         let txBytes = props["txBytes"] as? Int64 ?? 0

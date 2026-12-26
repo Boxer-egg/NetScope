@@ -6,6 +6,7 @@ struct DetailPanelView: View {
     @EnvironmentObject var tracerouteStore: TracerouteStore
     var onCollapse: (() -> Void)? = nil
     @State private var selectedConnectionID: String? = nil
+    @State private var listScope: ConnectionListScope = .all
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,7 +27,7 @@ struct DetailPanelView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     // Summary Section
-                    SummarySection()
+                    SummarySection(scope: $listScope)
                         .padding(.horizontal, 12)
                         .padding(.top, 12)
                         .padding(.bottom, 8)
@@ -56,14 +57,27 @@ struct DetailPanelView: View {
 
                     Divider().padding(.horizontal, 12)
 
+                    // Open Ports Section
+                    if connectionStore.openPortCount > 0 {
+                        OpenPortsSection(scope: $listScope)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+
+                        Divider().padding(.horizontal, 12)
+                    }
+
                     // Connection Detail List
                     ConnectionListSection(
-                        selectedConnectionID: $selectedConnectionID
+                        selectedConnectionID: $selectedConnectionID,
+                        scope: $listScope
                     )
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                 }
             }
+        }
+        .onChange(of: connectionStore.selectedProcess) { _ in
+            listScope = .all
         }
     }
 }
@@ -72,6 +86,7 @@ struct DetailPanelView: View {
 
 struct SummarySection: View {
     @EnvironmentObject var store: ConnectionStore
+    @Binding var scope: ConnectionListScope
 
     var processCount: Int {
         if store.selectedProcess != nil {
@@ -115,7 +130,73 @@ struct SummarySection: View {
                         formatBytes(store.sessionBytesIn), formatBytes(store.sessionBytesOut)))
                 .font(.system(size: 10))
                 .foregroundColor(.secondary)
+
+            Divider().opacity(0.5)
+
+            // Communication breakdown (matches map arcs vs non-mapped sockets)
+            VStack(alignment: .leading, spacing: 5) {
+                Button(action: { scope = scope == .active ? .all : .active }) {
+                    HStack(spacing: 4) {
+                        Text(String(format: String(localized: "%d active connections", bundle: .module), store.activeCommunicationCount))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(scope == .active ? .accentColor : .primary)
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Sockets actively exchanging data (TCP Established, or UDP with a remote endpoint). Closing sockets and listening ports are not counted here. Click to filter the list.", bundle: .module))
+
+                HStack(spacing: 4) {
+                    statButton(
+                        text: String(format: String(localized: "On map %d", bundle: .module), store.mappedActiveCount),
+                        isSelected: scope == .mapped,
+                        action: { scope = scope == .mapped ? .all : .mapped }
+                    )
+                    .help(String(format: String(localized: "Public-IP connections whose location was found (%d). The map merges them by process and city into %d arcs. Click to filter.", bundle: .module), store.mappedActiveCount, store.mapArcCount))
+
+                    Text("·")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+
+                    statButton(
+                        text: String(format: String(localized: "LAN %d", bundle: .module), store.localActiveCount),
+                        isSelected: scope == .localNetwork,
+                        action: { scope = scope == .localNetwork ? .all : .localNetwork }
+                    )
+                    .help(String(localized: "Active connections to local/private addresses (e.g. 192.168.x.x, 10.x.x.x, router, NAS). They have no world-map coordinates and normally never appear on the map. Click to filter.", bundle: .module))
+
+                    Text("·")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+
+                    statButton(
+                        text: String(format: String(localized: "Other %d", bundle: .module), store.otherActiveCount),
+                        isSelected: scope == .other,
+                        action: { scope = scope == .other ? .all : .other }
+                    )
+                    .help(String(localized: "Public-IP connections that currently have no coordinates, so they cannot be drawn on the map yet. Possible reasons:\n• Coordinates are still being looked up (they appear automatically once ready)\n• No local GeoIP database is installed, and online lookup failed or is rate-limited\n• Online GeoIP lookup is disabled in Settings and the local database has no record\nThis only affects map plotting, not the connection itself. Click to inspect these connections.", bundle: .module))
+                }
+
+                Text(String(format: String(localized: "%d closing sockets · %d listening ports (not plotted)", bundle: .module), store.nonActiveSocketCount, store.openPortCount))
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .help(String(localized: "Closing sockets (e.g. TimeWait/CloseWait) are finishing shutdown and disappear on their own; listening ports have no remote server. Neither is counted in active connections or drawn on the map.", bundle: .module))
+            }
+            .padding(.top, 2)
         }
+    }
+
+    private func statButton(text: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text)
+                .font(.system(size: 10, weight: isSelected ? .semibold : .regular))
+                .foregroundColor(isSelected ? .accentColor : .secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .buttonStyle(.plain)
     }
 
     private func formatBytes(_ bytes: Int64) -> String {
@@ -192,6 +273,57 @@ struct ConnectionsStateSection: View {
         case "FinWait1", "FinWait2", "CloseWait", "Closing", "LastAck", "TimeWait": return .orange
         case "Closed": return .gray
         default: return .secondary
+        }
+    }
+}
+
+// MARK: - Open Ports Section
+
+struct OpenPortsSection: View {
+    @EnvironmentObject var store: ConnectionStore
+    @Binding var scope: ConnectionListScope
+    @State private var isExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button(action: { withAnimation(.easeInOut(duration: 0.15)) { isExpanded.toggle() } }) {
+                HStack {
+                    Text(String(format: String(localized: "Open Ports (%d)", bundle: .module), store.openPortCount))
+                        .font(.system(size: 12, weight: .semibold))
+                    Spacer()
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "TCP ports this Mac is listening on. They accept incoming connections from your network and are not outbound connections, so they are not plotted on the map.", bundle: .module))
+
+            if isExpanded {
+                ForEach(store.openPorts.prefix(30), id: \.id) { port in
+                    HStack(spacing: 6) {
+                        Circle().fill(Color.blue).frame(width: 5, height: 5)
+                        Text(":\(port.localPort)")
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .fixedSize()
+                        if let service = ServiceNames.serviceName(port: port.localPort, proto: port.proto) {
+                            Text(service)
+                                .font(.system(size: 10))
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Text(port.processName)
+                            .font(.system(size: 10))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        store.selectProcess(port.processName)
+                    }
+                }
+            }
         }
     }
 }
@@ -314,13 +446,18 @@ enum ConnectionSortOrder: String, CaseIterable {
 
 struct ConnectionListSection: View {
     @Binding var selectedConnectionID: String?
+    @Binding var scope: ConnectionListScope
     @EnvironmentObject var store: ConnectionStore
     @EnvironmentObject var tracerouteStore: TracerouteStore
     @State private var sortOrder: ConnectionSortOrder = .traffic
     @State private var exportError: String? = nil
 
+    var scopedConnections: [Connection] {
+        store.connections(forScope: scope)
+    }
+
     var sortedConnections: [Connection] {
-        let conns = store.filteredConnections
+        let conns = scopedConnections
         switch sortOrder {
         case .traffic:
             return conns.sorted { $0.bytesIn + $0.bytesOut > $1.bytesIn + $1.bytesOut }
@@ -360,7 +497,24 @@ struct ConnectionListSection: View {
                 }
                 .buttonStyle(.plain)
                 .help(String(localized: "Export connections as CSV", bundle: .module))
-                .disabled(store.filteredConnections.isEmpty)
+                .disabled(scopedConnections.isEmpty)
+            }
+
+            if scope != .all {
+                HStack(spacing: 4) {
+                    Text(String(format: String(localized: "Filter: %@ (%d)", bundle: .module), scope.displayName, scopedConnections.count))
+                        .font(.system(size: 10))
+                        .foregroundColor(.accentColor)
+                        .lineLimit(1)
+                    Spacer()
+                    Button(action: { scope = .all }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 10))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "Clear filter", bundle: .module))
+                }
             }
 
             if store.isLoading && store.connections.isEmpty {
@@ -373,7 +527,7 @@ struct ConnectionListSection: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-            } else if store.filteredConnections.isEmpty {
+            } else if scopedConnections.isEmpty {
                 Text(String(localized: "No active connections", bundle: .module))
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
@@ -394,7 +548,7 @@ struct ConnectionListSection: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .init("ExportConnections"))) { _ in
-            guard !store.filteredConnections.isEmpty else { return }
+            guard !scopedConnections.isEmpty else { return }
             exportCSV()
         }
     }
@@ -453,7 +607,7 @@ struct ConnectionListSection: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         var lines = ["process,pid,proto,local_port,remote_ip,remote_port,state,bytes_in_interval,bytes_out_interval,country,city,asn"]
-        let conns = store.filteredConnections
+        let conns = scopedConnections
         for conn in conns {
             let country = conn.geoInfo?.country ?? ""
             let city = conn.geoInfo?.city ?? ""
@@ -495,11 +649,54 @@ struct ConnectionListSection: View {
 struct ConnectionDetailView: View {
     let connection: Connection
     @EnvironmentObject var tracerouteStore: TracerouteStore
+    @ObservedObject private var signatures = CodeSignatureService.shared
+
+    private var exePath: String? {
+        ProcessIdentityService.shared.executablePath(forPid: connection.pid)
+    }
+
+    private var signatureInfo: CodeSignatureInfo? {
+        signatures.info(forPath: exePath)
+    }
+
+    private var isCheckingSignature: Bool {
+        guard let path = exePath else { return false }
+        return signatures.checkingPaths.contains(path)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             detailRow(String(localized: "Process", bundle: .module), "\(connection.processName) (\(connection.pid))")
             detailRow(String(localized: "Local Port", bundle: .module), "\(connection.localPort)")
+
+            if let path = exePath {
+                detailRow(String(localized: "Executable", bundle: .module), path, truncation: .middle)
+                    .help(path)
+
+                if let info = signatureInfo {
+                    HStack(spacing: 6) {
+                        Text(String(localized: "Signature", bundle: .module) + ":")
+                            .frame(width: 86, alignment: .trailing)
+                        Image(systemName: signatureIconName(info.status))
+                            .foregroundColor(signatureColor(info.status))
+                        Text(info.statusDescription)
+                            .foregroundColor(signatureColor(info.status))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Spacer()
+                    }
+                    if info.status == .verified || info.status == .adHoc {
+                        detailRow(String(localized: "Developer", bundle: .module), info.developer)
+                    }
+                    if let details = info.details, info.status == .invalid {
+                        detailRow(String(localized: "Details", bundle: .module), details)
+                    }
+                } else if isCheckingSignature {
+                    detailRow(String(localized: "Signature", bundle: .module),
+                              String(localized: "Checking…", bundle: .module))
+                }
+            }
+
             if let geo = connection.geoInfo, let asn = geo.asn, !asn.isEmpty {
                 detailRow(String(localized: "ASN", bundle: .module), asn)
             }
@@ -508,11 +705,17 @@ struct ConnectionDetailView: View {
                       "\(Self.formatBytes(connection.rawBytesIn)) / \(Self.formatBytes(connection.rawBytesOut))")
 
             HStack {
-                Spacer()
-                Button(String(localized: "Run Traceroute", bundle: .module)) {
-                    tracerouteStore.startTraceroute(for: connection)
+                if connection.isOpenPortSocket {
+                    Text(String(localized: "Listening on this Mac", bundle: .module))
+                        .font(.system(size: 9))
                 }
-                .controlSize(.small)
+                Spacer()
+                if !connection.isOpenPortSocket {
+                    Button(String(localized: "Run Traceroute", bundle: .module)) {
+                        tracerouteStore.startTraceroute(for: connection)
+                    }
+                    .controlSize(.small)
+                }
             }
             .padding(.top, 2)
         }
@@ -520,15 +723,43 @@ struct ConnectionDetailView: View {
         .padding(.leading, 14)
         .padding(.vertical, 4)
         .foregroundColor(.secondary)
+        .onAppear {
+            if let path = exePath {
+                signatures.requestVerification(forPath: path)
+            }
+        }
     }
 
-    private func detailRow(_ label: String, _ value: String) -> some View {
+    private func signatureIconName(_ status: SignatureStatus) -> String {
+        switch status {
+        case .verified: return "checkmark.seal.fill"
+        case .adHoc: return "person.badge.shield.checkmark"
+        case .unsigned: return "slash.circle"
+        case .invalid: return "xmark.octagon.fill"
+        case .unknown: return "questionmark.circle"
+        }
+    }
+
+    private func signatureColor(_ status: SignatureStatus) -> Color {
+        switch status {
+        case .verified: return .green
+        case .adHoc: return .orange
+        case .unsigned: return .secondary
+        case .invalid: return .red
+        case .unknown: return .secondary
+        }
+    }
+
+    private func detailRow(_ label: String, _ value: String, truncation: Text.TruncationMode = .tail) -> some View {
         HStack(spacing: 6) {
             Text(label + ":")
-                .frame(width: 90, alignment: .trailing)
+                .frame(width: 86, alignment: .trailing)
             Text(value)
                 .foregroundColor(.primary)
-            Spacer()
+                .lineLimit(1)
+                .truncationMode(truncation)
+                .minimumScaleFactor(0.75)
+            Spacer(minLength: 0)
         }
     }
 
@@ -563,7 +794,7 @@ struct ConnectionRow: View {
                     .fill(Color(nsColor))
                     .frame(width: 6, height: 6)
 
-                Text(connection.remoteIP)
+                Text(connection.isOpenPortSocket ? "LISTEN :\(connection.localPort)" : connection.remoteIP)
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -633,13 +864,16 @@ struct ConnectionRow: View {
 
     private var metaLine: String {
         var parts: [String] = []
-        if let service = ServiceNames.serviceName(port: connection.remotePort, proto: connection.proto) {
-            parts.append(":\(connection.remotePort) · \(service)")
+        let port = connection.isOpenPortSocket ? connection.localPort : connection.remotePort
+        if let service = ServiceNames.serviceName(port: port, proto: connection.proto) {
+            parts.append(":\(port) · \(service)")
         } else {
-            parts.append(":\(connection.remotePort)")
+            parts.append(":\(port)")
         }
         parts.append(connection.proto)
-        parts.append(connection.state)
+        parts.append(connection.isOpenPortSocket
+                     ? String(localized: "Open port", bundle: .module)
+                     : connection.state)
         return parts.joined(separator: " • ")
     }
 }

@@ -239,7 +239,7 @@ struct ProcessConnectionRow: View {
     }
 }
 
-struct AppIconView: NSViewRepresentable {
+struct AppIconView: View {
     let processName: String
 
     private static let iconCache: NSCache<NSString, NSImage> = {
@@ -248,42 +248,46 @@ struct AppIconView: NSViewRepresentable {
         return cache
     }()
 
-    func makeNSView(context: Context) -> NSImageView {
-        let view = NSImageView()
-        view.imageScaling = .scaleProportionallyUpOrDown
-        view.wantsLayer = true
-        view.layer?.cornerRadius = 6
-        view.layer?.masksToBounds = true
-        return view
+    var body: some View {
+        Group {
+            if let image = resolveIcon() {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+            } else {
+                Image(systemName: fallbackSymbolName)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .foregroundColor(.secondary)
+            }
+        }
     }
 
-    func updateNSView(_ nsView: NSImageView, context: Context) {
-        nsView.image = iconForProcess(processName)
+    private var fallbackSymbolName: String {
+        if processName == "All Processes" { return "network" }
+        let lower = processName.lowercased()
+        if lower.contains("apple") || lower.contains("kernel") { return "cpu" }
+        return "app.fill"
     }
 
-    private func iconForProcess(_ name: String) -> NSImage? {
-        let key = name as NSString
+    private func resolveIcon() -> NSImage? {
+        if processName == "All Processes" { return nil }
+
+        let bundlePath = ProcessIdentityService.shared.appBundlePath(forProcessName: processName)
+        let key = (bundlePath ?? processName) as NSString
         if let cached = AppIconView.iconCache.object(forKey: key) { return cached }
 
-        let runningApps = NSWorkspace.shared.runningApplications
-        let lowerName = name.lowercased()
-
-        let icon: NSImage?
-        if let app = runningApps.first(where: {
-            $0.localizedName?.lowercased() == lowerName
-            || $0.bundleIdentifier?.lowercased() == lowerName
-        }) {
-            icon = app.icon
-        } else if let app = runningApps.first(where: {
-            let locName = $0.localizedName?.lowercased() ?? ""
-            let bundleId = $0.bundleIdentifier?.lowercased() ?? ""
-            return bundleId.contains(lowerName) || lowerName.contains(bundleId) || lowerName.contains(locName)
-        }) {
-            icon = app.icon
-        } else if lowerName.contains("apple") || lowerName.contains("kernel") {
-            icon = NSImage(systemSymbolName: "cpu", accessibilityDescription: nil)
+        var icon: NSImage?
+        if let bundlePath = bundlePath {
+            icon = NSWorkspace.shared.icon(forFile: bundlePath)
         } else {
-            icon = NSImage(systemSymbolName: "app.fill", accessibilityDescription: nil)
+            let lowerName = processName.lowercased()
+            let runningApps = NSWorkspace.shared.runningApplications
+            if let app = runningApps.first(where: {
+                $0.localizedName?.lowercased() == lowerName || $0.bundleIdentifier?.lowercased() == lowerName
+            }) {
+                icon = app.icon
+            }
         }
 
         if let icon = icon {

@@ -36,6 +36,16 @@ class ConnectionStore: ObservableObject {
     private(set) var filteredHostCount: Int = 0
     private(set) var filteredStates: [(state: String, count: Int)] = []
     private var nsColorCache: [String: NSColor] = [:]
+
+    // Communication vs open-port vs closing breakdown (over filteredConnections)
+    private(set) var activeCommunicationCount: Int = 0
+    private(set) var mappedActiveCount: Int = 0
+    private(set) var localActiveCount: Int = 0
+    private(set) var otherActiveCount: Int = 0
+    private(set) var mapArcCount: Int = 0
+    private(set) var nonActiveSocketCount: Int = 0
+    private(set) var openPorts: [(id: String, processName: String, localPort: Int, proto: String)] = []
+    private(set) var openPortCount: Int = 0
     private(set) var processes: [(name: String, pid: Int, count: Int, colorIndex: Int)] = []
     private(set) var processTraffic: [String: (bytesIn: Int64, bytesOut: Int64)] = [:]
     private(set) var uniqueProcessCount: Int = 0
@@ -61,17 +71,75 @@ class ConnectionStore: ObservableObject {
         var outSum: Int64 = 0
         var hosts = Set<String>()
         var states: [String: Int] = [:]
+        var activeCount = 0
+        var mappedCount = 0
+        var localCount = 0
+        var nonActiveCount = 0
+        var arcKeys = Set<String>()
+        var portSet: [String: (processName: String, localPort: Int, proto: String)] = [:]
+
         for conn in filteredConnections {
             inSum += conn.bytesIn
             outSum += conn.bytesOut
             hosts.insert(conn.remoteIP)
             states[conn.state, default: 0] += 1
+
+            if conn.isOpenPortSocket {
+                let key = "\(conn.processName)-\(conn.proto)-\(conn.localPort)"
+                if portSet[key] == nil {
+                    portSet[key] = (conn.processName, conn.localPort, conn.proto)
+                }
+            } else if conn.isActiveRemoteConnection {
+                activeCount += 1
+                if conn.isLocalNetworkDestination {
+                    localCount += 1
+                } else if let geo = conn.geoInfo {
+                    mappedCount += 1
+                    arcKeys.insert("\(conn.processName)|\(geo.city ?? "")|\(Int(geo.latitude * 10))|\(Int(geo.longitude * 10))")
+                }
+            } else {
+                nonActiveCount += 1
+            }
         }
+
         filteredBytesIn = inSum
         filteredBytesOut = outSum
         filteredHostCount = hosts.count
         filteredStates = states.map { (state: $0.key, count: $0.value) }
             .sorted { $0.count > $1.count }
+
+        activeCommunicationCount = activeCount
+        mappedActiveCount = mappedCount
+        localActiveCount = localCount
+        otherActiveCount = activeCount - mappedCount - localCount
+        mapArcCount = arcKeys.count
+        nonActiveSocketCount = nonActiveCount
+        openPortCount = portSet.count
+        var portsList: [(id: String, processName: String, localPort: Int, proto: String)] = []
+        portsList.reserveCapacity(portSet.count)
+        for (key, value) in portSet {
+            portsList.append((id: key, processName: value.processName, localPort: value.localPort, proto: value.proto))
+        }
+        openPorts = portsList.sorted { $0.localPort < $1.localPort }
+    }
+
+    func connections(forScope scope: ConnectionListScope) -> [Connection] {
+        switch scope {
+        case .all:
+            return filteredConnections
+        case .active:
+            return filteredConnections.filter { $0.isActiveRemoteConnection }
+        case .mapped:
+            return filteredConnections.filter { $0.isActiveRemoteConnection && !$0.isLocalNetworkDestination && $0.geoInfo != nil }
+        case .localNetwork:
+            return filteredConnections.filter { $0.isActiveRemoteConnection && $0.isLocalNetworkDestination }
+        case .other:
+            return filteredConnections.filter { $0.isActiveRemoteConnection && !$0.isLocalNetworkDestination && $0.geoInfo == nil }
+        case .openPorts:
+            return filteredConnections.filter { $0.isOpenPortSocket }
+        case .nonActive:
+            return filteredConnections.filter { !$0.isActiveRemoteConnection && !$0.isOpenPortSocket }
+        }
     }
 
     /// Converts per-interval byte counts into a true per-second rate string.
@@ -174,8 +242,15 @@ class ConnectionStore: ObservableObject {
         if hideSystemProcesses {
             filtered = filtered.filter { !SystemProcessChecker.isSystemProcess(pid: $0.pid) }
         }
+        let resolved = filtered.map { conn -> Connection in
+            var c = conn
+            if let identity = ProcessIdentityService.shared.identity(forPid: c.pid, fallbackName: c.processName) {
+                c.processName = identity.displayName
+            }
+            return c
+        }
 
-        var freshMap = buildSafeMap(from: filtered)
+        var freshMap = buildSafeMap(from: resolved)
         var added: [Connection] = []
 
         for (id, mutConn) in freshMap {
@@ -309,5 +384,21 @@ class ConnectionStore: ObservableObject {
     func selectProcess(_ name: String?) {
         selectedProcess = name
         recomputeFiltered()
+    }
+}
+
+enum ConnectionListScope: String, Equatable {
+    case all, active, mapped, localNetwork, other, nonActive, openPorts
+
+    var displayName: String {
+        switch self {
+        case .all: return String(localized: "All", bundle: .module)
+        case .active: return String(localized: "Active", bundle: .module)
+        case .mapped: return String(localized: "On map", bundle: .module)
+        case .localNetwork: return String(localized: "Local network", bundle: .module)
+        case .other: return String(localized: "Other", bundle: .module)
+        case .nonActive: return String(localized: "Closing", bundle: .module)
+        case .openPorts: return String(localized: "Open ports", bundle: .module)
+        }
     }
 }
