@@ -136,3 +136,6 @@
 "Direct broadband IP (bypass proxy)" = "Direct broadband IP (bypass proxy)";
 "Follow proxy exit (system proxy)" = "Follow proxy exit (system proxy)";
 "A TUN/VPN virtual interface is currently your default route. Direct mode cannot bypass it and may still show the proxy exit location. Use 'Follow network exit' or set a city below." = "A TUN/VPN virtual interface is currently your default route. Direct mode cannot bypass it and may still show the proxy exit location. Use 'Follow network exit' or set a city below.";
+"If macOS says the app cannot be verified, run this in Terminal:" = "If macOS says the app cannot be verified, run this in Terminal:";
+"Copy" = "Copy";
+"Copied" = "Copied";

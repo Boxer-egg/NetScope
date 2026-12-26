@@ -8,9 +8,12 @@ struct SetupView: View {
     @State private var isDownloading = false
     @State private var downloadProgress: Double = 0
     @State private var errorMessage: String? = nil
+    @State private var commandCopied = false
+
+    private let gatekeeperCommand = "xattr -cr /Applications/NetScope.app"
 
     var body: some View {
-        VStack(spacing: 30) {
+        VStack(spacing: 22) {
             VStack(spacing: 12) {
                 Image(systemName: "globe.americas.fill")
                     .font(.system(size: 60))
@@ -98,6 +101,35 @@ struct SetupView: View {
                     .font(.system(size: 12))
             }
 
+            // Gatekeeper first-open tip
+            VStack(alignment: .leading, spacing: 6) {
+                Text(String(localized: "If macOS says the app cannot be verified, run this in Terminal:", bundle: .module))
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+
+                HStack(spacing: 8) {
+                    Text(gatekeeperCommand)
+                        .font(.system(size: 11, design: .monospaced))
+                        .textSelection(.enabled)
+                    Spacer()
+                    Button(commandCopied
+                           ? String(localized: "Copied", bundle: .module)
+                           : String(localized: "Copy", bundle: .module)) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(gatekeeperCommand, forType: .string)
+                        commandCopied = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                            commandCopied = false
+                        }
+                    }
+                    .controlSize(.small)
+                }
+            }
+            .padding(10)
+            .background(Color(NSColor.controlBackgroundColor).opacity(0.6))
+            .cornerRadius(8)
+            .frame(width: 420)
+
             Spacer()
 
             Button("I'll do this later") {
@@ -107,7 +139,7 @@ struct SetupView: View {
             .foregroundColor(.secondary)
             .padding(.bottom, 20)
         }
-        .frame(width: 500, height: 600)
+        .frame(width: 500, height: 680)
         .background(Color(NSColor.windowBackgroundColor))
     }
 

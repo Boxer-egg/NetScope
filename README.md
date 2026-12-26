@@ -14,6 +14,14 @@ NetScope 是一个 macOS 网络连接监控工具：实时显示**哪个 App 在
 - **菜单栏速览**：点菜单栏图标查看最近 2 分钟吞吐曲线、ping 延迟、Top 进程，可一键暂停/退出
 - **数据导出**：连接列表可导出 CSV；进程列表支持按名称/IP 搜索
 
+## 从 Release 安装
+
+下载 Release 里的 `NetScope-...-macos-arm64.zip` 解压，把 `NetScope.app` 拖进 `/Applications`。首次打开若提示"无法验证开发者"，在终端执行一次（压缩包内 `Install.txt` 和首次启动窗口里也有这条命令）：
+
+```bash
+xattr -cr /Applications/NetScope.app
+```
+
 ## 构建与运行
 
 要求 macOS 13+、Xcode 15+。
