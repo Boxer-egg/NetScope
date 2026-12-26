@@ -123,3 +123,12 @@
 "Checking…" = "校验中…";
 "Listening on this Mac" = "本机正在监听此端口";
 "Open port" = "监听端口";
+"Origin Location" = "本机位置（弧线起点）";
+"Set manually: %@" = "已手动设为：%@";
+"Auto (estimated from broadband public IP)" = "自动估算（按宽带公网 IP，可能存在省级偏差）";
+"City name, e.g. Chifeng / Shanghai" = "输入所在城市，如：赤峰 / 上海";
+"Set" = "设定";
+"Locating city…" = "正在解析城市坐标…";
+"Switch Back to Auto" = "恢复自动定位";
+"Could not find that city. Try adding the province, e.g. Inner Mongolia Chifeng." = "没找到这个城市，试试加上省份，如「内蒙古赤峰」。";
+"Broadband public-IP geolocation only reaches province-level accuracy for many Chinese ISPs and can point to another province. Setting your city manually gives exact arc origins." = "国内宽带公网 IP 的定位通常只能精确到省，甚至指到邻省；手动填写城市后，弧线会从你设定的城市准确发出。";

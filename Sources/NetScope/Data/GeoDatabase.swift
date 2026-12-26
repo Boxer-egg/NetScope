@@ -97,10 +97,11 @@ actor GeoDatabase {
         }
 
         // 1. Try MaxMindDB local
+        var localGeo: GeoInfo? = nil
         if let reader = reader {
             do {
                 let city = try reader.city(ip)
-                return GeoInfo(
+                localGeo = GeoInfo(
                     latitude: city.location?.latitude ?? 0,
                     longitude: city.location?.longitude ?? 0,
                     city: city.city?.names[.english],
@@ -113,12 +114,16 @@ actor GeoDatabase {
             }
         }
 
-        // 2. Fallback to ip-api.com (Only if explicitly allowed)
+        // 2. Supplement or fall back to ip-api.com when local result lacks a city
         if allowOnlineFallback {
-            return await lookupOnline(ip: ip)
+            if localGeo == nil || localGeo?.city == nil || localGeo?.latitude == 0 {
+                if let online = await lookupOnline(ip: ip) {
+                    return online
+                }
+            }
         }
 
-        return nil
+        return localGeo
     }
 
     private func lookupOnline(ip: String) async -> GeoInfo? {
@@ -130,7 +135,8 @@ actor GeoDatabase {
         lastAPITime = Date()
 
         var components = URLComponents()
-        components.scheme = "https"
+        // ip-api.com free tier serves HTTP only; HTTPS returns SSL unavailable
+        components.scheme = "http"
         components.host = "ip-api.com"
         components.path = "/json/\(ip)"
         components.queryItems = [
@@ -138,7 +144,10 @@ actor GeoDatabase {
         ]
         guard let url = components.url else { return nil }
         do {
-            let (data, _) = try await URLSession.shared.data(from: url)
+            let config = URLSessionConfiguration.default
+            config.timeoutIntervalForRequest = 8
+            let session = URLSession(configuration: config)
+            let (data, _) = try await session.data(from: url)
             if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                json["status"] as? String == "success",
                let lat = json["lat"] as? Double,
@@ -165,9 +174,47 @@ actor GeoDatabase {
         failedIPs.insert(ip)
     }
 
+    /// Own location via real broadband public IP (direct connection bypassing
+    /// system proxy so a VPN/proxy exit in another city is not mistaken for us).
+    /// Coordinates come from the local mmdb first, supplemented by online ip-api.
     func lookupOwnLocation() async -> GeoInfo? {
+        let ip = await Self.fetchDirectPublicIP()
+        if let ip = ip {
+            var best: GeoInfo? = await lookup(ip: ip)
+            if allowOnlineFallback, best?.city == nil {
+                if let online = await lookupOnline(ip: ip), online.city != nil {
+                    best = online
+                }
+            }
+            if best != nil { return best }
+        }
         guard allowOnlineFallback else { return nil }
         return await lookupOnline(ip: "")
+    }
+
+    private static func fetchDirectPublicIP() async -> String? {
+        let config = URLSessionConfiguration.ephemeral
+        // Explicitly disable proxies so Clash exit location is not returned
+        config.connectionProxyDictionary = [:]
+        config.timeoutIntervalForRequest = 4
+        let session = URLSession(configuration: config)
+
+        let endpoints = ["https://ip.3322.net", "https://myip.ipip.net"]
+        for urlString in endpoints {
+            guard let url = URL(string: urlString) else { continue }
+            guard let (data, response) = try? await session.data(from: url),
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  let text = String(data: data, encoding: .utf8) else { continue }
+
+            let pattern = #"\b(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\b"#
+            if let match = text.range(of: pattern, options: .regularExpression) {
+                let candidate = String(text[match])
+                if !isPrivateIP(candidate) {
+                    return candidate
+                }
+            }
+        }
+        return nil
     }
 
     private func insertCache(ip: String, geo: GeoInfo) {

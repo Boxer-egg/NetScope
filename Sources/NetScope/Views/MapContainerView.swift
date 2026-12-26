@@ -34,6 +34,7 @@ class MapViewProxy: ObservableObject {
 struct MapContainerView: View {
     @EnvironmentObject var connectionStore: ConnectionStore
     @EnvironmentObject var tracerouteStore: TracerouteStore
+    @ObservedObject private var settings = SettingsStore.shared
     @StateObject private var mapProxy = MapViewProxy()
 
     var body: some View {
@@ -48,7 +49,9 @@ struct MapContainerView: View {
                 allConnections: all,
                 processColor: { connectionStore.colorForProcess($0) },
                 mapProxy: mapProxy,
-                onSelectProcess: { connectionStore.selectProcess($0) }
+                onSelectProcess: { connectionStore.selectProcess($0) },
+                overrideSignature: settings.originOverrideSignature,
+                overrideCoordinate: settings.originOverrideCoordinate
             )
             .edgesIgnoringSafeArea(.all)
 
@@ -171,6 +174,8 @@ struct MapViewRepresentable: NSViewRepresentable {
     let processColor: (String) -> String
     let mapProxy: MapViewProxy
     let onSelectProcess: (String) -> Void
+    let overrideSignature: String
+    let overrideCoordinate: CLLocationCoordinate2D?
 
     func makeNSView(context: Context) -> MKMapView {
         let mv = MKMapView()
@@ -189,7 +194,9 @@ struct MapViewRepresentable: NSViewRepresentable {
             selectedProcess: selectedProcess,
             allConnections: allConnections,
             processColor: processColor,
-            onSelectProcess: onSelectProcess
+            onSelectProcess: onSelectProcess,
+            overrideSignature: overrideSignature,
+            overrideCoordinate: overrideCoordinate
         )
     }
 
@@ -202,7 +209,10 @@ struct MapViewRepresentable: NSViewRepresentable {
         private var lastArcKeys: Set<String> = []
         private var lastCityKeys: Set<String> = []
         private var lastSelectedProcess: String? = nil
-        private var localCoordinate = CLLocationCoordinate2D(latitude: 39.9, longitude: 116.4)
+        private var localCoordinate: CLLocationCoordinate2D? = nil
+        private var autoCoordinate: CLLocationCoordinate2D? = nil
+        private var autoToken = ""
+        private var appliedOriginToken = ""
         private var didInit = false
         private weak var mapViewRef: MKMapView?
         private var userInteracted = false
@@ -214,16 +224,34 @@ struct MapViewRepresentable: NSViewRepresentable {
 
         func update(mapView: MKMapView, connections: [Connection], selectedProcess: String?,
                     allConnections: [Connection], processColor: (String) -> String,
-                    onSelectProcess: @escaping (String) -> Void) {
+                    onSelectProcess: @escaping (String) -> Void,
+                    overrideSignature: String, overrideCoordinate: CLLocationCoordinate2D?) {
             self.onSelectProcess = onSelectProcess
 
             if !didInit {
                 didInit = true
                 mapViewRef = mapView
-                let region = MKCoordinateRegion(center: localCoordinate,
-                                                span: MKCoordinateSpan(latitudeDelta: 50, longitudeDelta: 80))
+                // Neutral initial region (East Asia overview), NOT a hardcoded Beijing origin
+                let region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 28, longitude: 110),
+                                                span: MKCoordinateSpan(latitudeDelta: 40, longitudeDelta: 50))
                 mapView.setRegion(region, animated: false)
                 resolveOwnLocation()
+            }
+
+            // Resolve which origin should apply now (manual override beats auto)
+            let currentToken = overrideSignature.isEmpty ? autoToken : overrideSignature
+            if !currentToken.isEmpty && currentToken != appliedOriginToken {
+                let isManualOverride = !overrideSignature.isEmpty
+                let targetCoord = isManualOverride ? overrideCoordinate : autoCoordinate
+                if let targetCoord = targetCoord {
+                    appliedOriginToken = currentToken
+                    localCoordinate = targetCoord
+                    mapProxy?.originCoordinate = targetCoord
+                    if isManualOverride || !userInteracted {
+                        mapProxy?.recenterToOrigin()
+                    }
+                    rebuildAllArcs(mapView: mapView)
+                }
             }
 
             let connsToShow = (selectedProcess == nil) ? allConnections : connections
@@ -237,8 +265,10 @@ struct MapViewRepresentable: NSViewRepresentable {
             for conn in connsToShow {
                 guard conn.isActiveRemoteConnection, let geo = conn.geoInfo, conn.remoteIP != "*" else { continue }
                 let cityKey = Self.cityKey(for: geo)
-                let arcKey = conn.processName + "|" + cityKey
-                if arcSeeds[arcKey] == nil { arcSeeds[arcKey] = conn }
+                if localCoordinate != nil {
+                    let arcKey = conn.processName + "|" + cityKey
+                    if arcSeeds[arcKey] == nil { arcSeeds[arcKey] = conn }
+                }
 
                 var entry = cities[cityKey] ?? (
                     coord: geo.coordinate,
@@ -268,24 +298,26 @@ struct MapViewRepresentable: NSViewRepresentable {
 
             // Arc overlays
             var newMap: [String: ConnectionOverlay] = [:]
-            for (arcKey, conn) in arcSeeds {
-                guard let geo = conn.geoInfo else { continue }
-                let isSelected = selectedProcess == nil || conn.processName == selectedProcess
-                let color = NSColor(hex: processColor(conn.processName)) ?? .systemBlue
-                let alpha: CGFloat = isSelected ? 0.7 : 0.2
+            if let origin = localCoordinate {
+                for (arcKey, conn) in arcSeeds {
+                    guard let geo = conn.geoInfo else { continue }
+                    let isSelected = selectedProcess == nil || conn.processName == selectedProcess
+                    let color = NSColor(hex: processColor(conn.processName)) ?? .systemBlue
+                    let alpha: CGFloat = isSelected ? 0.7 : 0.2
 
-                if let existing = currentOverlays[arcKey] {
-                    existing.strokeColor = color
-                    existing.overlayAlpha = alpha
-                    newMap[arcKey] = existing
-                } else {
-                    newMap[arcKey] = ConnectionOverlay(
-                        connection: conn,
-                        from: localCoordinate,
-                        to: geo.coordinate,
-                        color: color,
-                        alpha: alpha
-                    )
+                    if let existing = currentOverlays[arcKey] {
+                        existing.strokeColor = color
+                        existing.overlayAlpha = alpha
+                        newMap[arcKey] = existing
+                    } else {
+                        newMap[arcKey] = ConnectionOverlay(
+                            connection: conn,
+                            from: origin,
+                            to: geo.coordinate,
+                            color: color,
+                            alpha: alpha
+                        )
+                    }
                 }
             }
 
@@ -379,24 +411,19 @@ struct MapViewRepresentable: NSViewRepresentable {
             return geo.country
         }
 
+        private func rebuildAllArcs(mapView: MKMapView) {
+            lastArcKeys = []
+            mapView.removeOverlays(currentOverlays.values.map { $0 })
+            currentOverlays = [:]
+        }
+
         private func resolveOwnLocation() {
             Task { [weak self] in
                 guard let geo = await GeoDatabase.shared.lookupOwnLocation() else { return }
                 await MainActor.run {
                     guard let self = self else { return }
-                    self.localCoordinate = geo.coordinate
-                    self.mapProxy?.originCoordinate = geo.coordinate
-                    if !self.userInteracted {
-                        self.mapProxy?.recenterToOrigin()
-                    }
-                    self.lastArcKeys = []
-                    self.lastCityKeys = []
-                    if let mapView = self.mapViewRef {
-                        mapView.removeOverlays(mapView.overlays)
-                        mapView.removeAnnotations(mapView.annotations)
-                        self.currentOverlays = [:]
-                        self.currentAnnotations = [:]
-                    }
+                    self.autoCoordinate = geo.coordinate
+                    self.autoToken = "auto|\(geo.coordinate.latitude)|\(geo.coordinate.longitude)"
                 }
             }
         }

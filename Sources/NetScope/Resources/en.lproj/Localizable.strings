@@ -123,3 +123,12 @@
 "Checking…" = "Checking…";
 "Listening on this Mac" = "Listening on this Mac";
 "Open port" = "Open port";
+"Origin Location" = "Origin Location (Arc Start Point)";
+"Set manually: %@" = "Set manually: %@";
+"Auto (estimated from broadband public IP)" = "Auto (estimated from broadband public IP)";
+"City name, e.g. Chifeng / Shanghai" = "City name, e.g. Chifeng / Shanghai";
+"Set" = "Set";
+"Locating city…" = "Locating city…";
+"Switch Back to Auto" = "Switch Back to Auto";
+"Could not find that city. Try adding the province, e.g. Inner Mongolia Chifeng." = "Could not find that city. Try adding the province, e.g. Inner Mongolia Chifeng.";
+"Broadband public-IP geolocation only reaches province-level accuracy for many Chinese ISPs and can point to another province. Setting your city manually gives exact arc origins." = "Broadband public-IP geolocation only reaches province-level accuracy for many Chinese ISPs and can point to another province. Setting your city manually gives exact arc origins.";

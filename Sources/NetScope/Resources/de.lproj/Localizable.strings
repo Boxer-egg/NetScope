@@ -123,3 +123,12 @@
 "Checking…" = "Prüfe…";
 "Listening on this Mac" = "Lauscht auf diesem Mac";
 "Open port" = "Lauschport";
+"Origin Location" = "Eigenstandort (Bogenstart)";
+"Set manually: %@" = "Manuell gesetzt: %@";
+"Auto (estimated from broadband public IP)" = "Automatisch (aus öffentlicher IP, ungenau)";
+"City name, e.g. Chifeng / Shanghai" = "Stadt eingeben, z. B. Chifeng / Shanghai";
+"Set" = "Setzen";
+"Locating city…" = "Stadt wird gesucht…";
+"Switch Back to Auto" = "Zurück auf Automatik";
+"Could not find that city. Try adding the province, e.g. Inner Mongolia Chifeng." = "Stadt nicht gefunden. Versuchen Sie es mit Provinz, z. B. Innere Mongolei Chifeng.";
+"Broadband public-IP geolocation only reaches province-level accuracy for many Chinese ISPs and can point to another province. Setting your city manually gives exact arc origins." = "Die GeoIP-Ortung chinesischer Breitband-IPs ist oft nur provinzgrob und zeigt manchmal auf eine Nachbarprovinz. Eine manuelle Stadtvorgabe macht den Bogenstart exakt.";

@@ -123,3 +123,12 @@
 "Checking…" = "確認中…";
 "Listening on this Mac" = "この Mac で待ち受け中";
 "Open port" = "リッスン";
+"Origin Location" = "自分の位置（弧の起点）";
+"Set manually: %@" = "手動設定: %@";
+"Auto (estimated from broadband public IP)" = "自動推定（グローバルIPから推定、誤差あり）";
+"City name, e.g. Chifeng / Shanghai" = "都市名を入力（例：赤峰 / 上海）";
+"Set" = "設定";
+"Locating city…" = "都市の位置を確認中…";
+"Switch Back to Auto" = "自動推定に戻す";
+"Could not find that city. Try adding the province, e.g. Inner Mongolia Chifeng." = "都市が見つかりません。省・地域名を付けて試してください（例：内モンゴル赤峰）。";
+"Broadband public-IP geolocation only reaches province-level accuracy for many Chinese ISPs and can point to another province. Setting your city manually gives exact arc origins." = "中国のISPのグローバルIP位置は省単位程度の精度しかなく、隣省になることもあります。都市名を手動設定すると弧の起点が正確になります。";
